@@ -1,0 +1,41 @@
+name: build
+
+# Builds the image and checks that Bridge advertises X-GM-EXT-1. Nothing is published.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The build clones the forks' branch heads, so build weekly to notice when a change there breaks it.
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build the image
+        run: docker build --tag bridge-ci build
+
+      - name: Check that Bridge advertises X-GM-EXT-1
+        run: |
+          docker run -d --name bridge-ci bridge-ci init
+          for _ in $(seq 1 30); do
+            greeting=$(docker exec bridge-ci bash -c 'exec 3<>/dev/tcp/127.0.0.1/1143 && read -r -t 5 line <&3 && echo "$line"' 2>/dev/null || true)
+            case "$greeting" in
+              *X-GM-EXT-1*) echo "$greeting"; exit 0 ;;
+            esac
+            sleep 5
+          done
+          echo "No X-GM-EXT-1 in the IMAP greeting: ${greeting:-no answer}"
+          docker logs bridge-ci
+          exit 1
