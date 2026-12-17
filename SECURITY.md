@@ -1,5 +1,6 @@
-# Security Policy
+# Security
 
-## Reporting a Vulnerability
+Please report security problems in this image or in the X-GM-EXT-1 changes privately: on this
+repository's **Security** tab, choose **Report a vulnerability**.
 
-Before reporting any vulnerability, make sure that it is caused by this project (i.e., this is not a vulnarability of the bridge itself). To report a vulnerabilitiy, you can send me an email (s@sxn.dev). My PGP public key is available [here](https://api.protonmail.ch/pks/lookup?op=get&search=s@sxn.dev).
+Problems in Proton Mail Bridge itself that the X-GM-EXT-1 changes do not touch belong with Proton.

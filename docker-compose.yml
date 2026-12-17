@@ -1,14 +1,18 @@
-version: '2.1'
-
+# Proton Mail Bridge with X-GM-LABELS, as a service next to Paperless-NGX.
+# Add the service and the volume to the docker-compose.yml of your Paperless installation.
+# Docker builds the image from this repository; nothing is pulled from a registry.
 services:
   protonmail-bridge:
-    image: shenxn/protonmail-bridge
-    ports:
-      - 1025:25/tcp
-      - 1143:143/tcp
+    build: https://github.com/bolausson/protonmail-bridge-x-gm-labels.git#main:build
+    container_name: protonmail-bridge
     restart: unless-stopped
     volumes:
       - protonmail:/root
+    # Paperless reaches the bridge as protonmail-bridge:143 over the shared Docker network.
+    # Publish ports only if other clients need them, and then only on localhost:
+    # ports:
+    #   - 127.0.0.1:1025:25/tcp
+    #   - 127.0.0.1:1143:143/tcp
+
 volumes:
   protonmail:
-    name: protonmail

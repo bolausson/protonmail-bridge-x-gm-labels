@@ -1,93 +1,121 @@
-# ProtonMail IMAP/SMTP Bridge Docker Container
+# Proton Mail Bridge with X-GM-LABELS
 
-![version badge](https://img.shields.io/docker/v/shenxn/protonmail-bridge)
-![image size badge](https://img.shields.io/docker/image-size/shenxn/protonmail-bridge/build)
-![docker pulls badge](https://img.shields.io/docker/pulls/shenxn/protonmail-bridge)
-![deb badge](https://github.com/shenxn/protonmail-bridge-docker/workflows/pack%20from%20deb/badge.svg)
-![build badge](https://github.com/shenxn/protonmail-bridge-docker/workflows/build%20from%20source/badge.svg)
+A Docker image recipe for [Proton Mail Bridge](https://proton.me/mail/bridge) with the Gmail IMAP
+extension **X-GM-EXT-1**: `X-GM-LABELS` for `FETCH`, `STORE` and `SEARCH`, mapped onto Proton labels.
 
-This is an unofficial Docker container of the [ProtonMail Bridge](https://protonmail.com/bridge/). Some of the scripts are based on [Hendrik Meyer's work](https://gitlab.com/T4cC0re/protonmail-bridge-docker).
+It exists for [Paperless-NGX](https://github.com/paperless-ngx/paperless-ngx). The Paperless mail action
+"Tag the mail with specified tag" uses Gmail labels on servers that advertise X-GM-EXT-1. Proton's
+Bridge does not, so tagging fails and Paperless picks up the same mails again on every run. With this
+image, the tag becomes a Proton label, and the mail stays in its folder.
 
-Docker Hub: [https://hub.docker.com/r/shenxn/protonmail-bridge](https://hub.docker.com/r/shenxn/protonmail-bridge)
+## Status
 
-GitHub: [https://github.com/shenxn/protonmail-bridge-docker](https://github.com/shenxn/protonmail-bridge-docker)
+The extension is not part of Proton's code. It lives in two forks, offered upstream as pull requests:
 
-## ARM Support
+| Component | Fork | Upstream pull request |
+|---|---|---|
+| gluon, Bridge's IMAP server | [bolausson/gluon](https://github.com/bolausson/gluon), branch `dev` | [ProtonMail/gluon#450](https://github.com/ProtonMail/gluon/pull/450) |
+| Proton Mail Bridge | [bolausson/proton-bridge](https://github.com/bolausson/proton-bridge), branch `master` | [ProtonMail/proton-bridge#521](https://github.com/ProtonMail/proton-bridge/pull/521) |
 
-We now support ARM devices (`arm64` and `arm/v7`)! Use the images tagged with `build`. See next section for details.
+Both forks are kept up to date with Proton's code. The extension stays off unless Bridge is started
+with `--enable-gmail-labels`, which this image does.
 
-## Tags
+**This is an unofficial build of software that handles your Proton credentials.** Read what the forks
+change before you use it: [gluon](https://github.com/ProtonMail/gluon/compare/dev...bolausson:gluon:dev),
+[proton-bridge](https://github.com/ProtonMail/proton-bridge/compare/master...bolausson:proton-bridge:master).
 
-There are two types of images.
- - `deb`: Images based on the official [.deb release](https://protonmail.com/bridge/install). It only supports the `amd64` architecture.
- - `build`: Images based on the [source code](https://github.com/ProtonMail/proton-bridge). It supports `amd64`, `arm64`, `arm/v7` and `riscv64`. Supporting to more architectures is possible. PRs are welcome.
+There are no ready-made images. You build the image yourself, and the build compiles Bridge from the
+forks.
 
-tag | description
- -- | --
-`latest` | latest `deb` image
-`[version]` | `deb` images
-`build` | latest `build` image
-`[version]-build` | `build` images
+## Setup
 
-## Initialization
+Add the bridge to the `docker-compose.yml` of your Paperless installation. The full example is in
+[docker-compose.yml](docker-compose.yml):
 
-To initialize and add account to the bridge, run the following command.
+```yaml
+services:
+  protonmail-bridge:
+    build: https://github.com/bolausson/protonmail-bridge-x-gm-labels.git#main:build
+    container_name: protonmail-bridge
+    restart: unless-stopped
+    volumes:
+      - protonmail:/root
 
-```
-docker run --rm -it -v protonmail:/root shenxn/protonmail-bridge init
-```
-
-If you want to use Docker Compose instead, you can create a copy of the provided example [docker-compose.yml](docker-compose.yml) file, modify it to suit your needs, and then run the following command:
-
-```
-docker compose run protonmail-bridge init
-```
-
-Wait for the bridge to startup, then you will see a prompt appear for [Proton Mail Bridge interactive shell](https://proton.me/support/bridge-cli-guide). Use the `login` command and follow the instructions to add your account into the bridge. Then use `info` to see the configuration information (username and password). After that, use `exit` to exit the bridge. You may need `CTRL+C` to exit the docker entirely.
-
-## Run
-
-To run the container, use the following command.
-
-```
-docker run -d --name=protonmail-bridge -v protonmail:/root -p 1025:25/tcp -p 1143:143/tcp --restart=unless-stopped shenxn/protonmail-bridge
+volumes:
+  protonmail:
 ```
 
-Or, if using Docker Compose, use the following command.
+Build the image. This compiles Bridge and takes a few minutes:
 
-```
-docker compose up -d
-```
-
-## Kubernetes
-
-If you want to run this image in a Kubernetes environment. You can use the [Helm](https://helm.sh/) chart (https://github.com/k8s-at-home/charts/tree/master/charts/stable/protonmail-bridge) created by [@Eagleman7](https://github.com/Eagleman7). More details can be found in [#23](https://github.com/shenxn/protonmail-bridge-docker/issues/23).
-
-If you don't want to use Helm, you can also reference to the guide ([#6](https://github.com/shenxn/protonmail-bridge-docker/issues/6)) written by [@ghudgins](https://github.com/ghudgins).
-
-## Security
-
-Please be aware that running the command above will expose your bridge to the network. Remember to use firewall if you are going to run this in an untrusted network or on a machine that has public IP address. You can also use the following command to publish the port to only localhost, which is the same behavior as the official bridge package.
-
-```
-docker run -d --name=protonmail-bridge -v protonmail:/root -p 127.0.0.1:1025:25/tcp -p 127.0.0.1:1143:143/tcp --restart=unless-stopped shenxn/protonmail-bridge
+```sh
+docker compose build protonmail-bridge
 ```
 
-Besides, you can publish only port 25 (SMTP) if you don't need to receive any email (e.g. as a email notification service).
+### Log in once
 
-## Compatibility
-
-The bridge currently only supports some of the email clients. More details can be found on the official website. I've tested this on a Synology DiskStation and it runs well. However, you may need ssh onto it to run the interactive docker command to add your account. The main reason of using this instead of environment variables is that it seems to be the best way to support two-factor authentication.
-
-## Bridge CLI Guide
-
-The initialization step exposes the bridge CLI so you can do things like switch between combined and split mode, change proxy, etc. The [official guide](https://protonmail.com/support/knowledge-base/bridge-cli-guide/) gives more information on to use the CLI.
-
-## Build
-
-For anyone who want to build this container on your own (for development or security concerns), here is the guide to do so. First, you need to `cd` into the directory (`deb` or `build`, depending on which type of image you want). Then just run the docker build command
-```
-docker build .
+```sh
+docker compose run -d --name protonmail-bridge-init protonmail-bridge init
+docker exec -it protonmail-bridge-init tmux attach -t bridge-init
 ```
 
-That's it. The `Dockerfile` and bash scripts handle all the downloading, building, and packing. You can also add tags, push to your favorite docker registry, or use `buildx` to build multi architecture images.
+At the `>>>` prompt, run `login` and follow the steps. Then run `info` and note the IMAP username and
+password. Detach from tmux with `Ctrl-b` followed by `d`, then replace the init container with the
+real one:
+
+```sh
+docker stop protonmail-bridge-init && docker rm protonmail-bridge-init
+docker compose up -d protonmail-bridge
+```
+
+The login is kept in the `protonmail` volume.
+
+### Configure Paperless
+
+Add a mail account in Paperless:
+
+- IMAP server: `protonmail-bridge`, the container name
+- IMAP port: `143`
+- IMAP security: No encryption. The connection stays inside the Docker network.
+- Username and password: from `info` above
+
+In the mail rule, choose the action "Tag the mail with specified tag, don't process tagged mails" and a
+tag such as `Paperless`. When it works, the Paperless mail log shows `GMAIL Label Support: True`.
+
+## Using the Bridge CLI
+
+Bridge runs in a tmux session inside the container, so you can use its CLI without stopping it:
+
+```sh
+docker exec -it protonmail-bridge tmux attach -t bridge
+```
+
+Detach with `Ctrl-b` followed by `d`. Typing `exit` ends Bridge; the container then exits, and Docker
+restarts it.
+
+## Updating
+
+The build clones the forks, so rebuild without the cache to get their latest commits:
+
+```sh
+docker compose build --no-cache protonmail-bridge
+docker compose up -d protonmail-bridge
+```
+
+## Other differences from the usual Bridge images
+
+- Bridge runs in tmux, see above.
+- If Bridge exits, the container exits too, so Docker's restart policy brings it back.
+- `docker stop` ends Bridge at once instead of after Docker's 10-second wait.
+- Updates that Bridge's built-in updater downloads are ignored. They are Proton's official builds,
+  without the extension, so the image always runs its own build.
+- Running `init` again keeps the existing keychain.
+
+For a health check that restarts Bridge when IMAP stops answering, see
+[protonmail-bridge-guardian](https://github.com/bolausson/protonmail-bridge-guardian).
+
+## Credits and license
+
+Based on [shenxn/protonmail-bridge-docker](https://github.com/shenxn/protonmail-bridge-docker), whose
+history this repository keeps, with ideas from
+[dancwilliams/protonmail-bridge-docker](https://github.com/dancwilliams/protonmail-bridge-docker).
+Licensed under the GNU General Public License v3, see [LICENSE](LICENSE).
