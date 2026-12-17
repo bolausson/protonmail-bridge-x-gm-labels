@@ -2,11 +2,9 @@
 
 set -ex
 
-# In the `build` image the launcher binary is `proton-bridge`; it spawns a
-# child worker named `bridge`. (The deb package's single binary is named
-# `protonmail-bridge` instead - hence the difference from deb/entrypoint.sh.)
-# Match both by full path so neither is missed. || true keeps these calls
-# no-ops when nothing is running.
+# The launcher binary is `proton-bridge`; it spawns a child worker named
+# `bridge`. Match both by full path so neither is missed. || true keeps these
+# calls no-ops when nothing is running.
 kill_bridge() {
     pkill -TERM -f /protonmail/bridge        || true  # worker (stateful) first
     pkill -TERM -f /protonmail/proton-bridge || true  # then the launcher
@@ -22,21 +20,33 @@ shutdown() {
 }
 trap shutdown SIGTERM SIGINT
 
+# The launcher runs any newer bridge that the built-in updater downloaded
+# (Proton publishes such updates for amd64) instead of the image's binaries.
+# Those are Proton's official builds without X-GM-EXT-1, so remove them and
+# always run the image's own build.
+rm -rf "$HOME/.local/share/protonmail/bridge-v3/updates"
+
 # Initialize
 if [[ $1 == init ]]; then
     shift  # drop `init` so it is not passed through to the bridge CLI
 
-    # Initialize pass
-    gpg --generate-key --batch /protonmail/gpgparams
-    pass init pass-key
+    # Create the key and the password store once. Running init again on a
+    # volume that has them must not create a second "pass-key" key.
+    if ! gpg --list-secret-keys pass-key >/dev/null 2>&1; then
+        gpg --generate-key --batch /protonmail/gpgparams
+    fi
+    if [ ! -d "$HOME/.password-store" ]; then
+        pass init pass-key
+    fi
 
     # Kill any other instance as only one can be running at a time. This
     # allows users to run `entrypoint init` inside a running container,
     # which is useful in a k8s environment.
     kill_bridge
 
-    # Login
-    tmux new-session -d -s bridge-init "/protonmail/proton-bridge --cli --enable-gmail-labels $@"
+    # Login. tmux runs the command string through a shell; "$*" keeps it a
+    # single string even when arguments are passed.
+    tmux new-session -d -s bridge-init "/protonmail/proton-bridge --cli --enable-gmail-labels $*"
     echo "ProtonMail Bridge init running inside tmux session 'bridge-init'"
     echo "Attach with: docker exec -it <container> tmux attach -t bridge-init"
 
@@ -52,15 +62,14 @@ else
     socat TCP-LISTEN:25,fork TCP:127.0.0.1:1025 &
     socat TCP-LISTEN:143,fork TCP:127.0.0.1:1143 &
 
-    tmux new-session -d -s bridge "/protonmail/proton-bridge --cli --enable-gmail-labels $@"
+    tmux new-session -d -s bridge "/protonmail/proton-bridge --cli --enable-gmail-labels $*"
     echo "ProtonMail Bridge running inside tmux session 'bridge'"
     echo "Attach with: docker exec -it <container> tmux attach -t bridge"
 
     # Block until the bridge session ends, then exit non-zero so Docker's
-    # restart policy (the guardian-less docker-compose.yml) replaces the
-    # container instead of it lingering with a dead bridge. Tracing is
-    # disabled so the poll loop doesn't flood `docker logs` (which the
-    # guardian and operators read). `& wait` keeps the trap responsive.
+    # restart policy replaces the container instead of it lingering with a
+    # dead bridge. Tracing is disabled so the poll loop doesn't flood
+    # `docker logs`. `& wait` keeps the trap responsive.
     set +x
     sleep 5  # give the tmux server time to come up before the first check
     while tmux has-session -t bridge 2>/dev/null; do
