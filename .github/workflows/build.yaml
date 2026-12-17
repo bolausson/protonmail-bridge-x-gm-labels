@@ -26,11 +26,13 @@ jobs:
       - name: Build the image
         run: docker build --tag bridge-ci build
 
+      # A normal start on an empty volume, as a new user would do it: the keychain is created,
+      # Bridge starts in tmux, and the container's IMAP port answers.
       - name: Check that Bridge advertises X-GM-EXT-1
         run: |
-          docker run -d --name bridge-ci bridge-ci init
+          docker run -d --name bridge-ci bridge-ci
           for _ in $(seq 1 30); do
-            greeting=$(docker exec bridge-ci bash -c 'exec 3<>/dev/tcp/127.0.0.1/1143 && read -r -t 5 line <&3 && echo "$line"' 2>/dev/null || true)
+            greeting=$(docker exec bridge-ci bash -c 'exec 3<>/dev/tcp/127.0.0.1/143 && read -r -t 5 line <&3 && echo "$line"' 2>/dev/null || true)
             case "$greeting" in
               *X-GM-EXT-1*) echo "$greeting"; exit 0 ;;
             esac

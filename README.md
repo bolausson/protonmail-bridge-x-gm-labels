@@ -53,21 +53,16 @@ docker compose build protonmail-bridge
 
 ### Log in once
 
+Start the bridge and attach to its CLI:
+
 ```sh
-docker compose run -d --name protonmail-bridge-init protonmail-bridge init
-docker exec -it protonmail-bridge-init tmux attach -t bridge-init
+docker compose up -d protonmail-bridge
+docker exec -it protonmail-bridge tmux attach -t bridge
 ```
 
 At the `>>>` prompt, run `login` and follow the steps. Then run `info` and note the IMAP username and
-password. Detach from tmux with `Ctrl-b` followed by `d`, then replace the init container with the
-real one:
-
-```sh
-docker stop protonmail-bridge-init && docker rm protonmail-bridge-init
-docker compose up -d protonmail-bridge
-```
-
-The login is kept in the `protonmail` volume.
+password. Detach from tmux with `Ctrl-b` followed by `d`; Bridge keeps running. The login is kept in
+the `protonmail` volume.
 
 ### Configure Paperless
 
@@ -108,7 +103,8 @@ docker compose up -d protonmail-bridge
 - `docker stop` ends Bridge at once instead of after Docker's 10-second wait.
 - Updates that Bridge's built-in updater downloads are ignored. They are Proton's official builds,
   without the extension, so the image always runs its own build.
-- Running `init` again keeps the existing keychain.
+- No separate `init` step: the keychain Bridge needs is created on the first start. `init` from
+  shenxn's image still works, but is no longer needed.
 
 For a health check that restarts Bridge when IMAP stops answering, see
 [protonmail-bridge-guardian](https://github.com/bolausson/protonmail-bridge-guardian).

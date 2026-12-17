@@ -26,18 +26,21 @@ trap shutdown SIGTERM SIGINT
 # always run the image's own build.
 rm -rf "$HOME/.local/share/protonmail/bridge-v3/updates"
 
-# Initialize
+# Bridge keeps its credentials in a password store encrypted with a GPG key.
+# Create both on the first start, so that a new volume needs no separate init
+# step: log in through the CLI in the tmux session. Only when missing, so a
+# second "pass-key" key is never created.
+if ! gpg --list-secret-keys pass-key >/dev/null 2>&1; then
+    gpg --generate-key --batch /protonmail/gpgparams
+fi
+if [ ! -d "$HOME/.password-store" ]; then
+    pass init pass-key
+fi
+
+# Initialize. Kept for existing setups; the normal start below does the same
+# and also serves the IMAP and SMTP ports.
 if [[ $1 == init ]]; then
     shift  # drop `init` so it is not passed through to the bridge CLI
-
-    # Create the key and the password store once. Running init again on a
-    # volume that has them must not create a second "pass-key" key.
-    if ! gpg --list-secret-keys pass-key >/dev/null 2>&1; then
-        gpg --generate-key --batch /protonmail/gpgparams
-    fi
-    if [ ! -d "$HOME/.password-store" ]; then
-        pass init pass-key
-    fi
 
     # Kill any other instance as only one can be running at a time. This
     # allows users to run `entrypoint init` inside a running container,
